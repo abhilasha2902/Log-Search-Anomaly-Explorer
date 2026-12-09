@@ -100,6 +100,77 @@ export interface AnomalyFilters {
   limit?: number;
 }
 
+export interface AlertRule {
+  id: string;
+  name: string;
+  /** Same syntax as the explorer search box, without from:/to:. */
+  query: string;
+  threshold: number;
+  windowMinutes: number;
+  cooldownMinutes: number;
+  enabled: boolean;
+  createdAt: string;
+  lastFiredAt?: string | null;
+}
+
+export type AlertRuleInput = Pick<
+  AlertRule,
+  "name" | "query" | "threshold" | "windowMinutes" | "cooldownMinutes"
+> & { enabled?: boolean };
+
+export interface AlertEvent {
+  id: string;
+  ruleId: string;
+  ruleName: string;
+  query: string;
+  count: number;
+  threshold: number;
+  firedAt: string;
+  windowStart: string;
+  windowEnd: string;
+}
+
+export interface IncidentListItem {
+  id: string;
+  windowStart: string;
+  windowEnd: string;
+  hasEmbedding: boolean;
+  anomalyCount: number;
+  maxSpikeScore: number;
+  services: string[];
+  summarySource: "llm" | "fallback" | null;
+}
+
+export interface SimilarIncident {
+  id: string;
+  windowStart: string;
+  windowEnd: string;
+  similarity: number;
+  templates: { service: string; template: string }[];
+}
+
+export interface IncidentDetail {
+  id: string;
+  windowStart: string;
+  windowEnd: string;
+  embeddingModel: string | null;
+  anomalies: AnomalyItem[];
+  similar: SimilarIncident[];
+}
+
+export interface IncidentSummary {
+  id: string;
+  incidentId: string;
+  source: "llm" | "fallback";
+  model: string | null;
+  headline: string;
+  claims: { text: string; citations: string[] }[];
+  lines: Record<string, { ts: string; service: string; level: Level; message: string }>;
+  droppedClaims: number;
+  fallbackReason: string | null;
+  createdAt: string;
+}
+
 export class ApiError extends Error {
   status: number;
   body: unknown;
@@ -189,6 +260,40 @@ export const api = {
   getAnomalies: (projectId: string, filters: AnomalyFilters = {}) =>
     request<{ items: AnomalyItem[] }>(
       `/projects/${encodeURIComponent(projectId)}/anomalies${toQueryString({ ...filters })}`,
+    ),
+  listAlertRules: (projectId: string) =>
+    request<{ items: AlertRule[] }>(`/projects/${encodeURIComponent(projectId)}/alert-rules`),
+  createAlertRule: (projectId: string, rule: AlertRuleInput) =>
+    request<AlertRule>(`/projects/${encodeURIComponent(projectId)}/alert-rules`, {
+      method: "POST",
+      body: JSON.stringify(rule),
+    }),
+  updateAlertRule: (projectId: string, ruleId: string, patch: Partial<AlertRuleInput>) =>
+    request<AlertRule>(
+      `/projects/${encodeURIComponent(projectId)}/alert-rules/${encodeURIComponent(ruleId)}`,
+      { method: "PATCH", body: JSON.stringify(patch) },
+    ),
+  deleteAlertRule: (projectId: string, ruleId: string) =>
+    request<null>(
+      `/projects/${encodeURIComponent(projectId)}/alert-rules/${encodeURIComponent(ruleId)}`,
+      { method: "DELETE" },
+    ),
+  listAlertEvents: (projectId: string) =>
+    request<{ items: AlertEvent[] }>(`/projects/${encodeURIComponent(projectId)}/alert-events`),
+  listIncidents: (projectId: string) =>
+    request<{ items: IncidentListItem[] }>(`/projects/${encodeURIComponent(projectId)}/incidents`),
+  getIncident: (projectId: string, incidentId: string) =>
+    request<IncidentDetail>(
+      `/projects/${encodeURIComponent(projectId)}/incidents/${encodeURIComponent(incidentId)}`,
+    ),
+  getIncidentSummary: (projectId: string, incidentId: string) =>
+    request<IncidentSummary>(
+      `/projects/${encodeURIComponent(projectId)}/incidents/${encodeURIComponent(incidentId)}/summary`,
+    ),
+  createIncidentSummary: (projectId: string, incidentId: string) =>
+    request<IncidentSummary>(
+      `/projects/${encodeURIComponent(projectId)}/incidents/${encodeURIComponent(incidentId)}/summary`,
+      { method: "POST" },
     ),
   getLogs: (projectId: string, filters: SearchFilters, cursor?: string, limit?: number) =>
     request<LogsPage>(

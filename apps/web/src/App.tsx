@@ -5,6 +5,9 @@ import { RequireAuth } from "./auth/RequireAuth.tsx";
 import { ExplorerPage } from "./explorer/ExplorerPage.tsx";
 import { AnomaliesPage } from "./anomalies/AnomaliesPage.tsx";
 import { TemplatesPage } from "./templates/TemplatesPage.tsx";
+import { AlertsPage } from "./alerts/AlertsPage.tsx";
+import { IncidentsPage } from "./incidents/IncidentsPage.tsx";
+import { IncidentDetailPage } from "./incidents/IncidentDetailPage.tsx";
 
 export default function App() {
   return (
@@ -32,6 +35,30 @@ export default function App() {
         element={
           <RequireAuth>
             <AnomaliesPage />
+          </RequireAuth>
+        }
+      />
+      <Route
+        path="/incidents"
+        element={
+          <RequireAuth>
+            <IncidentsPage />
+          </RequireAuth>
+        }
+      />
+      <Route
+        path="/incidents/:incidentId"
+        element={
+          <RequireAuth>
+            <IncidentDetailPage />
+          </RequireAuth>
+        }
+      />
+      <Route
+        path="/alerts"
+        element={
+          <RequireAuth>
+            <AlertsPage />
           </RequireAuth>
         }
       />
