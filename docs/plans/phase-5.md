@@ -33,8 +33,8 @@ ids of real log lines**, plus an eval harness that measures the AI parts.
   - similar-incident retrieval: hit@1 (is the nearest past incident the same cause?),
   - summaries: citation validity (cited ids that were in context, before the validator removes
     the bad ones), claims dropped, and how often the fallback was used.
-  It runs with whatever embedder / LLM is configured, so the same script measures hashing vs
-  MiniLM and fallback vs Ollama.
+    It runs with whatever embedder / LLM is configured, so the same script measures hashing vs
+    MiniLM and fallback vs Ollama.
 
 ## Steps
 

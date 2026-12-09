@@ -1,6 +1,6 @@
 import { createRng, pick } from "./rng.js";
 import { ALL_TEMPLATES, BAD_DEPLOY_TEMPLATE, TEMPLATES, type Service } from "./templates.js";
-import { INCIDENTS, activeIncidentAt } from "./incidents.js";
+import { INCIDENTS, activeIncidentAt, type Incident } from "./incidents.js";
 import type { GroundTruth, GroundTruthEvent } from "./groundTruth.js";
 
 export interface LogEvent {
@@ -16,6 +16,8 @@ export interface GenerateOptions {
   count: number;
   durationMinutes?: number;
   startTime?: Date;
+  /** Incident schedule; defaults to the three documented INCIDENTS. The eval repeats causes. */
+  incidents?: Incident[];
 }
 
 export interface GenerateResult {
@@ -41,6 +43,7 @@ export function generate(options: GenerateOptions): GenerateResult {
   const durationMinutes = options.durationMinutes ?? 60;
   const startTime = options.startTime ?? new Date("2026-01-01T00:00:00.000Z");
   const rng = createRng(seed);
+  const incidents = options.incidents ?? INCIDENTS;
 
   const events: LogEvent[] = [];
   const groundTruthEvents: GroundTruthEvent[] = [];
@@ -49,7 +52,7 @@ export function generate(options: GenerateOptions): GenerateResult {
     const fraction = count === 1 ? 0 : i / (count - 1);
     const ts = new Date(startTime.getTime() + fraction * durationMinutes * 60_000);
     const service = pick(rng, SERVICES);
-    const incident = activeIncidentAt(fraction, service);
+    const incident = activeIncidentAt(fraction, service, incidents);
 
     let template = weightedPickTemplate(rng, service);
     let overriddenAttrs: Record<string, unknown> | undefined;
@@ -79,7 +82,7 @@ export function generate(options: GenerateOptions): GenerateResult {
   const groundTruth: GroundTruth = {
     templates: ALL_TEMPLATES.map((t) => ({ id: t.id, pattern: t.render(stableRng) })),
     events: groundTruthEvents,
-    incidents: INCIDENTS.map((incident) => ({
+    incidents: incidents.map((incident) => ({
       cause: incident.cause,
       service: incident.service,
       startTs: new Date(

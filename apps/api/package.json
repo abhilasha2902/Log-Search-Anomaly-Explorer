@@ -12,10 +12,12 @@
     "migrate:down": "node-pg-migrate down --envPath ../../.env -m migrations -j js",
     "loadtest": "tsx src/loadtest.ts",
     "worker": "tsx src/worker.ts",
-    "detect:replay": "tsx src/scripts/replayDetector.ts"
+    "detect:replay": "tsx src/scripts/replayDetector.ts",
+    "eval": "tsx src/scripts/evalAi.ts"
   },
   "dependencies": {
     "@huggingface/transformers": "^4.3.2",
+    "@log-explorer/eval": "^0.1.0",
     "@log-explorer/loggen": "^0.1.0",
     "argon2": "^0.45.1",
     "autocannon": "^8.0.0",
