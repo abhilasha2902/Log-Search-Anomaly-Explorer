@@ -13,8 +13,16 @@ import { createAnomaliesRouter } from "./anomalies/routes.js";
 import { createAlertsRouter } from "./alerts/routes.js";
 import { createIncidentsRouter } from "./incidents/routes.js";
 import { errorHandler } from "./http.js";
+import { addSummaryRoutes } from "./summaries/routes.js";
+import { createLlmClient, type LlmClient } from "./summaries/llm.js";
 
-export function createApp(pool: Pool): Express {
+export interface AppOptions {
+  /** The LLM used for incident summaries; null turns it off (statistical fallback only). */
+  llm?: LlmClient | null;
+}
+
+export function createApp(pool: Pool, options: AppOptions = {}): Express {
+  const llm = options.llm === undefined ? createLlmClient() : options.llm;
   const app = express();
   app.use(
     cors({
@@ -32,7 +40,10 @@ export function createApp(pool: Pool): Express {
   app.use("/projects", createTemplatesRouter(pool));
   app.use("/projects", createAnomaliesRouter(pool));
   app.use("/projects", createAlertsRouter(pool));
-  app.use("/projects", createIncidentsRouter(pool));
+  app.use(
+    "/projects",
+    createIncidentsRouter(pool, (router, context) => addSummaryRoutes(router, context, llm)),
+  );
   app.use("/ingest", createIngestRouter(pool));
 
   app.get("/me", requireAuth, (req, res) => {
