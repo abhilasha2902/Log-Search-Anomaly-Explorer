@@ -31,7 +31,7 @@ function Incidents({ projectId }: { projectId: string }) {
       )}
       {incidents.data && incidents.data.items.length > 0 && (
         <div className="table-wrap">
-          <table>
+          <table className="data">
             <caption className="muted small">Newest first. Times are UTC.</caption>
             <thead>
               <tr>

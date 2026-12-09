@@ -54,7 +54,7 @@ function IncidentDetail({ projectId, incidentId }: { projectId: string; incident
           {formatTs(data.windowStart).slice(0, 19)} – {formatTs(data.windowEnd).slice(11, 19)} UTC
         </h2>
         <div className="table-wrap">
-          <table>
+          <table className="data">
             <thead>
               <tr>
                 <th scope="col">Severity</th>

@@ -123,7 +123,7 @@ function Alerts({ projectId }: { projectId: string }) {
         {rules.data?.items.length === 0 && <p className="muted">No rules yet.</p>}
         {rules.data && rules.data.items.length > 0 && (
           <div className="table-wrap">
-            <table>
+            <table className="data">
               <thead>
                 <tr>
                   <th scope="col">Name</th>
@@ -179,7 +179,7 @@ function Alerts({ projectId }: { projectId: string }) {
         )}
         {events.data && events.data.items.length > 0 && (
           <div className="table-wrap">
-            <table>
+            <table className="data">
               <thead>
                 <tr>
                   <th scope="col">Fired (UTC)</th>
