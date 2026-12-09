@@ -41,11 +41,24 @@ loggen change).
 
 ## Phase 4 — Alerts and embeddings
 
-Not started.
+- [x] 4.1 Migrations (alert_rules, alert_events, incidents + HNSW index, anomalies.incident_id,
+      log_templates.embedding_model, incident_summaries)
+- [x] 4.2 Alert rules API and evaluator (search syntax, window, threshold, cool-down)
+- [x] 4.3 Embedder interface: all-MiniLM-L6-v2 via Transformers.js, hashing fallback
+- [x] 4.4 Worker pipeline: detect, alerts, embed templates, group anomalies into incidents
+- [x] 4.5 Incidents API with pgvector similar-incident search
+- [x] 4.6 React Alerts and Incidents pages
 
 ## Phase 5 — Grounded AI summaries and evaluation
 
-Not started.
+- [x] 5.1 Incident summaries: retrieval, Ollama client, citation validation, statistical fallback
+- [x] 5.2 Eval harness (`npm run eval -w apps/api`) and metrics in packages/eval
+- [x] 5.3 Incident page with cited summary and similar incidents
+- [ ] 5.4 Run the eval with Ollama and MiniLM on the laptop and record the report (needs a machine
+      with Ollama; the cloud run in docs/eval.md used the hashing embedder with the LLM off)
+
+Phases 4 and 5 were built on branch `claude/project-thread-qcieid`; the branch needs a PR and
+green CI.
 
 ## Phase 6 — Quality and shipping
 

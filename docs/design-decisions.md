@@ -172,3 +172,68 @@ The detector judges the last complete minute of what is in `template_minute_coun
 passed in. Events that arrive late (a timestamp older than the minute the detector already
 judged) change the counts but are never re-evaluated. If the worker is down for ten minutes,
 those minutes are not caught up.
+
+## Alert rules reuse the search parser (Phase 4)
+
+A rule is a saved search plus "at least N in M minutes". Reusing `parseQuery` means one syntax and
+one set of SQL-safety tests. `from:`/`to:` are rejected because the window sets the time range.
+Rules are evaluated by the worker on data time with a cool-down, and a unique index on
+`(rule_id, window_end)` makes a re-run for the same moment a no-op.
+
+**Not built: notifications.** Firing is stored and shown in the UI; nothing is sent (no email,
+Slack or webhook). A webhook needs an allow-list (an arbitrary URL from a user is an SSRF risk),
+retries and a delivery log. **What I'd do next:** a per-project webhook URL restricted to https and
+public addresses, delivered by the worker with retries and a `alert_deliveries` table.
+
+**Known gap:** each rule runs one `count(*)` over its window per tick. Fine for a handful of rules;
+many rules with long windows would need the counts to come from pre-aggregated tables.
+
+## Incidents are groups of anomalies close in time (Phase 4)
+
+Anomalies are grouped when one starts within `INCIDENT_MERGE_GAP_MINUTES` (5) of the latest
+incident's end. Simple and explainable, but it groups by time only: two unrelated problems in
+different services at the same moment become one incident. **What I'd do next:** also require a
+shared service, or split incidents whose templates are far apart in embedding space.
+
+## Embeddings: MiniLM by default, hashing as the fallback (Phase 4)
+
+`all-MiniLM-L6-v2` (384 dims) through Transformers.js runs locally on the CPU with no Python and no
+API key. It downloads about 23 MB from Hugging Face the first time. If it cannot load, the worker
+logs a warning and uses a deterministic feature-hashing embedder instead, so incidents still get
+vectors. Tests and CI use the hashing embedder on purpose: no download, no flakiness, exact
+expectations. The model name is stored with every vector, and similarity search only compares
+vectors from the same model.
+
+Templates are embedded (not individual lines) in the worker (not in ingest). An incident's vector is
+the normalised mean of its distinct templates' vectors.
+
+**Trade-off:** the onnxruntime dependency is large (hundreds of MB in `node_modules`) for one
+feature. It is loaded lazily, so the API and the tests never load it.
+
+## pgvector HNSW index on incidents (Phase 4)
+
+`ORDER BY embedding <=> target LIMIT k` uses an HNSW index with `vector_cosine_ops`. HNSW is
+approximate, and pgvector applies `WHERE` filters (same project, same model, earlier in time)
+after the index scan, so with many projects a filtered query can return fewer than `k` rows. At
+this project's size the planner may just scan the table. Not measured: any timing at scale.
+
+## Summaries: LLM explains, code verifies (Phase 5)
+
+The LLM gets only retrieved context (findings plus up to 40 real lines with ids) and must return
+`{headline, claims[{text, citations[]}]}`. Code validates every citation against the ids it was
+shown and drops claims with none. If the LLM is off, unreachable, times out or fails validation, a
+statistical summary is stored with the reason. Summaries are generated on demand (`POST`), not by
+the worker, because a 3B model on a laptop CPU is slow and detection should not wait for it.
+
+**Known gaps:** the check proves a claim _cites_ a real line, not that the line supports the claim
+(a model could cite a real line for a wrong sentence). The UI shows the cited lines under every
+claim so a person can check. There is no rate limit on `POST …/summary`, and each call runs the
+model once. **What I'd do next:** an "entailment" check (does the cited line contain the key words
+of the claim?) and a per-user rate limit on summary generation.
+
+## Eval harness on synthetic data (Phase 5)
+
+`npm run eval -w apps/api` replays a loggen run in which each incident cause happens twice and
+reports detection, retrieval hit@1 / MRR and summary citation validity. The retrieval case is easy
+(repeated causes produce identical templates) and the data is synthetic; the numbers say the
+pipeline works end to end, not how it does on real logs.
