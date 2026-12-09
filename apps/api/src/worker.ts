@@ -2,11 +2,15 @@ import "./env.js";
 import pino from "pino";
 import { createPool } from "./db.js";
 import { loadDetectorConfig } from "./detector/config.js";
-import { detectAll } from "./detector/detect.js";
+import { loadIncidentConfig } from "./incidents/config.js";
+import { loadEmbeddingConfig, selectEmbedder } from "./embeddings/select.js";
+import { runAll, type PipelineDeps } from "./pipeline.js";
 
 const logger = pino({ level: process.env.LOG_LEVEL ?? "info" });
 const config = loadDetectorConfig();
+const incidentConfig = loadIncidentConfig();
 const pool = createPool();
+let deps: PipelineDeps;
 
 let stopping = false;
 let timer: ReturnType<typeof setTimeout> | undefined;
@@ -15,7 +19,7 @@ let wake: (() => void) | undefined;
 async function tick(): Promise<void> {
   const started = Date.now();
   try {
-    const summary = await detectAll(pool, new Date(), config, (projectId, error) => {
+    const summary = await runAll(pool, new Date(), deps, (projectId, error) => {
       // Name and message only: the error object can carry query parameters.
       const e = error as { name?: unknown; message?: unknown } | null;
       logger.error({ projectId, err: { name: e?.name, message: e?.message } }, "detection failed");
@@ -28,7 +32,14 @@ async function tick(): Promise<void> {
 }
 
 async function main(): Promise<void> {
-  logger.info({ intervalMs: config.workerIntervalMs }, "worker started");
+  const embedder = await selectEmbedder(loadEmbeddingConfig(), (reason) =>
+    logger.warn({ reason }, "embedding model unavailable; using the hashing embedder"),
+  );
+  deps = { detector: config, incidents: incidentConfig, embedder };
+  logger.info(
+    { intervalMs: config.workerIntervalMs, embeddingModel: embedder.model },
+    "worker started",
+  );
   // The next run starts one interval after the previous one finished, so runs never overlap.
   while (!stopping) {
     await tick();

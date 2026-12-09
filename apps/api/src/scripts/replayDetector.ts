@@ -1,10 +1,13 @@
 import "../env.js";
 import { createPool } from "../db.js";
 import { loadDetectorConfig } from "../detector/config.js";
-import { detectProject } from "../detector/detect.js";
+import { loadIncidentConfig } from "../incidents/config.js";
+import { loadEmbeddingConfig, selectEmbedder } from "../embeddings/select.js";
+import { runProject, type ProjectRunSummary } from "../pipeline.js";
 
 /**
- * Runs the anomaly detector over data that is not live (for example loggen's 2026-01-01 sample),
+ * Runs the worker pipeline (anomaly detector, alert rules, incident grouping and embeddings)
+ * over data that is not live (for example loggen's 2026-01-01 sample),
  * one simulated minute at a time, exactly as the worker would have if it had been running then.
  * The worker itself only looks at "now", so old data never produces anomalies there.
  *
@@ -35,25 +38,33 @@ async function main(): Promise<void> {
       process.exit(1);
     }
 
-    const config = loadDetectorConfig();
-    const total = { newTemplates: 0, spikesCreated: 0, spikesExtended: 0 };
+    const embedder = await selectEmbedder(loadEmbeddingConfig(), (reason) =>
+      console.warn(`embedding model unavailable (${reason}); using the hashing embedder`),
+    );
+    const deps = { detector: loadDetectorConfig(), incidents: loadIncidentConfig(), embedder };
+    const total: ProjectRunSummary = {
+      newTemplates: 0,
+      spikesCreated: 0,
+      spikesExtended: 0,
+      alertsFired: 0,
+      templatesEmbedded: 0,
+      incidentsTouched: 0,
+      incidentsEmbedded: 0,
+    };
     const startMinute = Math.floor(Number(first) / MINUTE_MS) + 1;
     const endMinute = Math.floor(Number(last) / MINUTE_MS) + 3;
     for (let minute = startMinute; minute <= endMinute; minute++) {
-      const summary = await detectProject(
-        pool,
-        projectId,
-        new Date(minute * MINUTE_MS + 5_000),
-        config,
-      );
-      total.newTemplates += summary.newTemplates;
-      total.spikesCreated += summary.spikesCreated;
-      total.spikesExtended += summary.spikesExtended;
+      const summary = await runProject(pool, projectId, new Date(minute * MINUTE_MS + 5_000), deps);
+      for (const key of Object.keys(summary) as (keyof ProjectRunSummary)[]) {
+        total[key] += summary[key];
+      }
     }
     console.log(
       `replayed ${endMinute - startMinute + 1} minutes: ` +
         `${total.newTemplates} new templates, ${total.spikesCreated} spikes started, ` +
-        `${total.spikesExtended} spike minutes added to ongoing spikes`,
+        `${total.spikesExtended} spike minutes added to ongoing spikes, ` +
+        `${total.alertsFired} alerts fired, ${total.incidentsTouched} incident updates ` +
+        `(embeddings: ${embedder.model})`,
     );
   } finally {
     await pool.end();
