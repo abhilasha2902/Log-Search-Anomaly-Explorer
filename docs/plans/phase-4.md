@@ -33,8 +33,8 @@ No LLM yet (Phase 5).
   - `hashing`: a deterministic "feature hashing" bag-of-words vector. No download, no model. Used by
     tests and CI, and as the fallback when the model cannot load. Much weaker at meaning ("timeout"
     and "timed out" share nothing) but exact on shared words.
-  The model name is stored next to every vector (`embedding_model`) and only vectors from the same
-  model are compared.
+    The model name is stored next to every vector (`embedding_model`) and only vectors from the same
+    model are compared.
 - **Text embedded per template**: `"<service>: <template>"` with `<*>` placeholders removed.
 - **Incident grouping**: anomalies sorted by `window_start`; an anomaly joins the latest incident in
   its project if it starts within `INCIDENT_MERGE_GAP_MINUTES` (default 5) of that incident's end,
