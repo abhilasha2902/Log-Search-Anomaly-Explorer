@@ -29,12 +29,7 @@ async function addTemplate(projectId: string, service: string, template: string)
   return result.rows[0].id;
 }
 
-async function addAnomaly(
-  projectId: string,
-  templateId: string,
-  start: string,
-  end: string,
-) {
+async function addAnomaly(projectId: string, templateId: string, start: string, end: string) {
   const result = await pool.query<{ id: string }>(
     `INSERT INTO anomalies (project_id, template_id, type, score, window_start, window_end)
      VALUES ($1, $2, 'rate_spike', 8, $3, $4) RETURNING id::text AS id`,

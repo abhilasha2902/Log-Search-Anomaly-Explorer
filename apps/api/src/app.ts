@@ -11,6 +11,7 @@ import { createSearchRouter } from "./search/routes.js";
 import { createTemplatesRouter } from "./templates/routes.js";
 import { createAnomaliesRouter } from "./anomalies/routes.js";
 import { createAlertsRouter } from "./alerts/routes.js";
+import { createIncidentsRouter } from "./incidents/routes.js";
 import { errorHandler } from "./http.js";
 
 export function createApp(pool: Pool): Express {
@@ -31,6 +32,7 @@ export function createApp(pool: Pool): Express {
   app.use("/projects", createTemplatesRouter(pool));
   app.use("/projects", createAnomaliesRouter(pool));
   app.use("/projects", createAlertsRouter(pool));
+  app.use("/projects", createIncidentsRouter(pool));
   app.use("/ingest", createIngestRouter(pool));
 
   app.get("/me", requireAuth, (req, res) => {
