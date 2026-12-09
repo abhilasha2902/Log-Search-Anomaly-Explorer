@@ -15,6 +15,7 @@
     "detect:replay": "tsx src/scripts/replayDetector.ts"
   },
   "dependencies": {
+    "@huggingface/transformers": "^4.3.2",
     "@log-explorer/loggen": "^0.1.0",
     "argon2": "^0.45.1",
     "autocannon": "^8.0.0",
