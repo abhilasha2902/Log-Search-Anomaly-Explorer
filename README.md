@@ -10,17 +10,39 @@ templates, flags anomalies (new templates, rate spikes), surfaces similar past
 incidents, and uses a local LLM to write grounded incident summaries that cite the
 actual log lines they're based on.
 
-## Planned features
+## Features
 
-- Structured log ingestion API, stored in PostgreSQL
-- Search syntax over logs (`level:error service:api timeout`)
+- Batch ingestion API (`POST /ingest`, API-key auth, Zod-validated), stored in PostgreSQL
+- Search syntax over logs (`level:error service:api timeout`) on full-text search with a GIN index,
+  cursor pagination and an events-per-minute chart
 - Drain-style template mining to group similar log lines
-- Anomaly detection: new templates, rate spikes
-- Similar-incident lookup via pgvector embeddings
-- Threshold-based alerts
-- Local LLM (Ollama) incident summaries, grounded in retrieved logs with cited line IDs
-- React dashboard for search, anomalies, alerts, and summaries
-- Eval harness measuring the AI parts
+- Anomaly detection: new templates and EWMA z-score rate spikes
+- Threshold alert rules ("at least N matching lines in M minutes", with a cool-down)
+- Incidents (anomalies grouped in time) and similar-past-incident search with pgvector
+  (all-MiniLM-L6-v2 embeddings via Transformers.js, with a no-model fallback)
+- Incident summaries written by a local LLM (Ollama) from retrieved log lines; every claim must cite
+  real line ids, checked in code, with a statistical fallback when the LLM is unavailable
+- React dashboard: Explorer, Templates, Anomalies, Incidents, Alerts
+- Eval harness measuring detection, retrieval and summary grounding on synthetic data
+
+## How it fits together
+
+```text
+app --POST /ingest--> API: validate -> store log_events -> Drain template -> per-minute counts
+                                                                     |
+worker (every minute, per project):                                  v
+  1. detect anomalies (new template, rate spike)  ----------->  anomalies
+  2. evaluate alert rules (count matching lines)  ----------->  alert_events
+  3. embed new templates (MiniLM or hashing)      ----------->  log_templates.embedding
+  4. group anomalies close in time into incidents ----------->  incidents (+ embedding, HNSW)
+
+browser -> API: search logs | templates | anomalies | alerts | incidents
+           incident page: similar incidents (pgvector <=>) and
+           POST summary -> retrieve lines -> Ollama -> validate citations -> store (or fallback)
+```
+
+Design write-ups: `docs/design-decisions.md` (trade-offs and known gaps) and
+`docs/learning/phase-0.md` … `phase-5.md` (plain-language explanations of each concept).
 
 ## Stack
 
@@ -36,7 +58,8 @@ Free and open-source only — no paid APIs, no cloud LLMs.
 
 ## Status
 
-Tracked in [`docs/PROGRESS.md`](docs/PROGRESS.md). Currently: Phase 3 (template mining and anomaly detection) built on branch `phase-3-templates`.
+Tracked in [`docs/PROGRESS.md`](docs/PROGRESS.md). Phases 0-5 are built; Phase 6 (quality and
+shipping) has not started.
 
 ## How to run
 
@@ -110,6 +133,40 @@ Detector thresholds are environment variables (see `.env.example`): `RATE_Z_THRE
 `SPIKE_MERGE_GAP_MINUTES`, `NEW_TEMPLATE_WINDOW_MINUTES`, `SERVICE_WARMUP_MINUTES`,
 `WORKER_INTERVAL_MS`.
 
+### Alerts, incidents and summaries (Phases 4-5)
+
+The same worker also evaluates alert rules, embeds templates and groups anomalies into incidents.
+Create rules on the **Alerts** page; open an incident on the **Incidents** page to see similar past
+incidents and to write a summary. `detect:replay` runs all of these over old data too.
+
+**Embeddings.** By default the worker uses all-MiniLM-L6-v2, downloaded once (about 23 MB) from
+Hugging Face. Without internet on the first run it logs a warning and uses the hashing embedder.
+To skip the model entirely: `$env:EMBEDDING_PROVIDER = "hashing"`.
+
+**Local LLM for summaries (optional).** Install Ollama and pull a small model:
+
+```powershell
+winget install Ollama.Ollama
+ollama pull llama3.2:3b          # or qwen2.5:3b; then set OLLAMA_MODEL in .env
+```
+
+With Ollama running, **Write summary** on an incident asks the model. Without it (or with
+`SUMMARY_LLM_ENABLED=false`) you get a statistical summary that cites the same lines, and the page
+says why.
+
+### Measuring the AI parts
+
+```powershell
+npm run eval -w apps/api                                        # uses your .env settings
+npm run eval -w apps/api -- --embedder hashing --llm off        # no models at all
+npm run eval -w apps/api -- --out docs/eval.md                  # also write the report
+```
+
+It ingests a synthetic run (each incident cause twice) into a throwaway project, replays the worker,
+and prints detection, similar-incident hit@1 / MRR and summary citation validity, then deletes the
+project. `docs/eval.md` is a run with the hashing embedder and the LLM off; a run with MiniLM and
+Ollama has not been recorded yet.
+
 ### Search syntax
 
 ```text
@@ -139,6 +196,12 @@ Example: `level:error service:payments timeout -retry from:1h`.
   any message is not detected. Late-arriving events and worker downtime are not re-evaluated.
 - The anomaly evaluation uses loggen's synthetic incidents (large and clean); it does not show how the
   detector behaves on real traffic.
+- **Alerts are stored and shown, not sent.** There are no email, Slack or webhook notifications.
+- **Incidents group by time only**, so unrelated problems at the same moment share an incident.
+- **Summary citations are checked for existence, not meaning.** A claim must cite a line the model
+  was shown, but code does not prove the line supports the sentence; the UI shows the cited lines
+  under each claim for that reason.
+- **No measured LLM or MiniLM results yet.** The recorded eval used the hashing embedder and no LLM.
 
 ## License
 

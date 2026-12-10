@@ -36,7 +36,9 @@ describe("generate", () => {
     const { events, groundTruth } = generate({ seed: 7, count: 5000 });
     const badDeployIncident = groundTruth.incidents.find((i) => i.cause === "bad_deploy")!;
 
-    const badDeployLines = groundTruth.events.filter((e) => e.templateId === "api_error_null_pointer");
+    const badDeployLines = groundTruth.events.filter(
+      (e) => e.templateId === "api_error_null_pointer",
+    );
     expect(badDeployLines.length).toBeGreaterThan(0);
 
     for (const line of badDeployLines) {
@@ -56,5 +58,35 @@ describe("generate", () => {
     for (const event of duringIncident) {
       expect(Number(event.attrs.duration_ms)).toBeGreaterThanOrEqual(500);
     }
+  });
+});
+
+describe("generate with a custom incident schedule", () => {
+  it("injects exactly the incidents it is given", () => {
+    const { events, groundTruth } = generate({
+      seed: 3,
+      count: 4000,
+      incidents: [
+        {
+          cause: "downstream_timeout_burst",
+          service: "payments",
+          startFraction: 0.2,
+          durationFraction: 0.05,
+        },
+        {
+          cause: "downstream_timeout_burst",
+          service: "payments",
+          startFraction: 0.7,
+          durationFraction: 0.05,
+        },
+      ],
+    });
+    expect(groundTruth.incidents.map((i) => i.cause)).toEqual([
+      "downstream_timeout_burst",
+      "downstream_timeout_burst",
+    ]);
+    // No bad deploy was scheduled, so its template never appears.
+    expect(groundTruth.events.some((e) => e.templateId === "api_error_null_pointer")).toBe(false);
+    expect(events.filter((e) => e.message.startsWith("NullPointerException"))).toHaveLength(0);
   });
 });

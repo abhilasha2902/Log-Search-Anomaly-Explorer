@@ -22,8 +22,12 @@ export const INCIDENTS: Incident[] = [
   },
 ];
 
-export function activeIncidentAt(fraction: number, service: Service): Incident | undefined {
-  return INCIDENTS.find(
+export function activeIncidentAt(
+  fraction: number,
+  service: Service,
+  incidents: Incident[] = INCIDENTS,
+): Incident | undefined {
+  return incidents.find(
     (incident) =>
       incident.service === service &&
       fraction >= incident.startFraction &&

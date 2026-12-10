@@ -73,3 +73,38 @@ describe("Phase 3 schema", () => {
     await pool.query("DELETE FROM users WHERE id = $1", [user.rows[0].id]);
   });
 });
+
+describe("Phase 4-5 schema", () => {
+  it("has alert, incident and summary tables", async () => {
+    expect(await columns("alert_rules")).toEqual(
+      expect.arrayContaining([
+        "id",
+        "project_id",
+        "name",
+        "query",
+        "threshold",
+        "window_minutes",
+        "cooldown_minutes",
+        "enabled",
+      ]),
+    );
+    expect(await columns("alert_events")).toEqual(
+      expect.arrayContaining(["rule_id", "fired_at", "window_start", "window_end", "count"]),
+    );
+    expect(await columns("incidents")).toEqual(
+      expect.arrayContaining(["id", "project_id", "window_start", "window_end", "embedding"]),
+    );
+    expect(await columns("anomalies")).toContain("incident_id");
+    expect(await columns("log_templates")).toContain("embedding_model");
+    expect(await columns("incident_summaries")).toEqual(
+      expect.arrayContaining(["incident_id", "source", "content", "context_event_ids"]),
+    );
+  });
+
+  it("indexes incident embeddings with HNSW for cosine distance", async () => {
+    const result = await pool.query<{ indexdef: string }>(
+      "SELECT indexdef FROM pg_indexes WHERE indexname = 'idx_incidents_embedding_hnsw'",
+    );
+    expect(result.rows[0]?.indexdef).toMatch(/hnsw.*vector_cosine_ops/);
+  });
+});
